@@ -5,7 +5,8 @@ import { Input } from './ui/Input';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from './ui/Dialog';
 import { formatCurrency, getErrorMessage } from '../lib/utils';
 import { supabase } from '../lib/supabase';
-import { Expense, DEFAULT_CATEGORIES } from '../types';
+import { Expense, DEFAULT_CATEGORIES, FixedExpense } from '../types';
+import { BudgetSplit } from './BudgetSplit';
 import type { User } from '@supabase/supabase-js';
 
 interface CategoryBudget {
@@ -19,6 +20,10 @@ interface BudgetManagerProps {
   expenses: Expense[];
   user: User | null;
   salary: number;
+  fixedExpenses: FixedExpense[];
+  /** Current month's expenses, already scoped by App. */
+  monthExpenses: Expense[];
+  monthLabel: string;
 }
 
 const PencilIcon: React.FC<React.SVGProps<SVGSVGElement>> = (props) => (
@@ -41,7 +46,7 @@ const CheckIcon: React.FC<React.SVGProps<SVGSVGElement>> = (props) => (
   </svg>
 );
 
-export const BudgetManager: React.FC<BudgetManagerProps> = ({ expenses, user, salary }) => {
+export const BudgetManager: React.FC<BudgetManagerProps> = ({ expenses, user, salary, fixedExpenses, monthExpenses, monthLabel }) => {
   const [budgets, setBudgets] = useState<CategoryBudget[]>([]);
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingCategory, setEditingCategory] = useState<string | null>(null);
@@ -49,21 +54,15 @@ export const BudgetManager: React.FC<BudgetManagerProps> = ({ expenses, user, sa
   const [error, setError] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(false);
 
-  // Get current month's expenses
-  const currentMonthExpenses = useMemo(() => {
-    const now = new Date();
-    const currentMonth = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
-    return expenses.filter(e => e.date.startsWith(currentMonth));
-  }, [expenses]);
-
-  // Calculate spending per category
+  // Calculate spending per category — scoped to the running month by App, so
+  // these limits start over with it.
   const spendingByCategory = useMemo(() => {
     const spending: Record<string, number> = {};
-    currentMonthExpenses.forEach(expense => {
+    monthExpenses.forEach(expense => {
       spending[expense.category] = (spending[expense.category] || 0) + expense.amount;
     });
     return spending;
-  }, [currentMonthExpenses]);
+  }, [monthExpenses]);
 
   // Fetch budgets from database
   useEffect(() => {
@@ -179,6 +178,18 @@ export const BudgetManager: React.FC<BudgetManagerProps> = ({ expenses, user, sa
 
   return (
     <div className="space-y-6">
+      {/* Income split: bills, personal spending, épargne */}
+      <Card>
+        <CardContent className="p-5 sm:p-6">
+          <BudgetSplit
+            salary={salary}
+            fixedExpenses={fixedExpenses}
+            monthExpenses={monthExpenses}
+            monthLabel={monthLabel}
+          />
+        </CardContent>
+      </Card>
+
       {/* Alerts Section */}
       {alerts.length > 0 && (
         <Card className="border-amber-200 dark:border-amber-800 bg-amber-50/50 dark:bg-amber-950/20">

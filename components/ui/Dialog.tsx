@@ -43,12 +43,12 @@ export const Dialog: React.FC<DialogProps> = ({ open, onOpenChange, children }) 
       onClick={() => onOpenChange(false)}
     >
       {/* Backdrop */}
-      <div className="fixed inset-0 bg-black/60 backdrop-blur-sm" />
+      <div className="fixed inset-0 bg-black/40 backdrop-blur-sm" />
 
       {/* Modal */}
       <div
         ref={dialogRef}
-        className="relative z-[101] w-full max-w-md bg-card border rounded-xl shadow-2xl animate-in fade-in zoom-in-95 duration-200"
+        className="relative z-[101] w-full max-w-md bg-card border rounded-[22px] shadow-2xl animate-in fade-in zoom-in-95 duration-200"
         onClick={e => e.stopPropagation()}
       >
         <div className="p-6">

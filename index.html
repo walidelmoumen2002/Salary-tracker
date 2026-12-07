@@ -5,48 +5,101 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="theme-color" content="#F1F4F2" />
     <title>Salary Tracker</title>
     <script src="https://cdn.tailwindcss.com"></script>
     <script src="https://unpkg.com/recharts/umd/Recharts.min.js"></script>
     <script src="https://unpkg.com/@supabase/supabase-js@2"></script>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:ital,wght@0,400;0,500;0,600;0,700;0,800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+    <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,600;12..96,700;12..96,800&family=Onest:wght@400;500;600;700&display=swap" rel="stylesheet" />
     <style>
+      /*
+        Palette — "banknote": cool mist paper, deep note-green ink, one teal-green accent.
+        Every component reads these variables, so this block is the whole theme.
+      */
       :root {
-        /* Shadcn-compatible HSL vars — updated to match new warm-green palette */
-        --background: 48 30% 98%;
-        --foreground: 32 8% 15%;
-        --card: 0 0% 100%;
-        --card-foreground: 32 8% 15%;
-        --popover: 0 0% 100%;
-        --popover-foreground: 32 8% 15%;
-        --primary: 151 32% 37%;
-        --primary-foreground: 0 0% 100%;
-        --secondary: 48 20% 95%;
-        --secondary-foreground: 32 8% 15%;
-        --muted: 48 20% 95%;
-        --muted-foreground: 32 5% 38%;
-        --accent: 151 20% 93%;
-        --accent-foreground: 151 32% 25%;
-        --destructive: 0 84.2% 60.2%;
-        --destructive-foreground: 0 0% 98%;
-        --border: 48 10% 89%;
-        --input: 48 10% 89%;
-        --ring: 151 32% 37%;
+        --paper:        #F1F4F2;
+        --surface:      #FFFFFF;
+        --surface-2:    #F7F9F8;
+        --ink:          #14201B;
+        --muted-ink:    #56635D;
+        --faint:        #8A968F;
+        --line:         #DCE3DF;
+        --accent-color: #1F6F5C;
+        --accent-ink:   #FFFFFF;
+        --accent-soft:  #E0EEE9;
+        --warn-color:   #B5471F;
+        --warn-soft:    #F8E9E2;
+        --hero:         #14201B;
+        --hero-ink:     #EAF2EE;
+        --hero-muted:   #9FB3AA;
+        --shadow:       0 1px 2px rgba(20,32,27,.04), 0 8px 24px -12px rgba(20,32,27,.12);
 
-        /* Design-system tokens (direct color values) */
-        --paper:        oklch(0.991 0.003 95);
-        --surface:      #ffffff;
-        --ink:          oklch(0.23 0.008 75);
-        --faint:        oklch(0.72 0.012 75);
-        --line:         oklch(0.92 0.004 95);
-        --accent-color: oklch(0.52 0.095 158);
-        --accent-soft:  oklch(0.955 0.028 158);
-        --warn-color:   oklch(0.58 0.115 45);
-        --warn-soft:    oklch(0.955 0.03 55);
-        --radius:       0px;
-        --row-pad:      0.875rem;
+        --radius:       14px;
+        --radius-sm:    10px;
+        --radius-lg:    22px;
+        --row-pad:      0.8rem;
+
+        /* shadcn-style HSL vars used by the older screens */
+        --background: 140 11% 95%;
+        --foreground: 153 23% 10%;
+        --card: 0 0% 100%;
+        --card-foreground: 153 23% 10%;
+        --popover: 0 0% 100%;
+        --popover-foreground: 153 23% 10%;
+        --primary: 165 56% 28%;
+        --primary-foreground: 0 0% 100%;
+        --secondary: 150 10% 94%;
+        --secondary-foreground: 153 23% 10%;
+        --muted: 150 10% 94%;
+        --muted-foreground: 152 7% 36%;
+        --accent: 159 30% 91%;
+        --accent-foreground: 165 56% 20%;
+        --destructive: 16 71% 42%;
+        --destructive-foreground: 0 0% 100%;
+        --border: 147 11% 88%;
+        --input: 147 11% 86%;
+        --ring: 165 56% 28%;
+      }
+
+      .dark {
+        --paper:        #0F1513;
+        --surface:      #161E1B;
+        --surface-2:    #1B2521;
+        --ink:          #E6EEEA;
+        --muted-ink:    #A3B2AB;
+        --faint:        #6F7E77;
+        --line:         #26332E;
+        --accent-color: #4DBF9C;
+        --accent-ink:   #0B1512;
+        --accent-soft:  #183A30;
+        --warn-color:   #F08A63;
+        --warn-soft:    #3A2219;
+        --hero:         #1E3A31;
+        --hero-ink:     #EAF2EE;
+        --hero-muted:   #9FBFB2;
+        --shadow:       0 1px 2px rgba(0,0,0,.3), 0 10px 30px -14px rgba(0,0,0,.6);
+
+        --background: 160 17% 7%;
+        --foreground: 150 18% 92%;
+        --card: 157 16% 10%;
+        --card-foreground: 150 18% 92%;
+        --popover: 157 16% 10%;
+        --popover-foreground: 150 18% 92%;
+        --primary: 161 48% 53%;
+        --primary-foreground: 160 30% 6%;
+        --secondary: 155 15% 14%;
+        --secondary-foreground: 150 18% 92%;
+        --muted: 155 15% 14%;
+        --muted-foreground: 152 9% 67%;
+        --accent: 162 42% 16%;
+        --accent-foreground: 150 18% 92%;
+        --destructive: 16 82% 66%;
+        --destructive-foreground: 160 30% 6%;
+        --border: 157 14% 18%;
+        --input: 157 14% 20%;
+        --ring: 161 48% 53%;
       }
 
       html { scroll-behavior: smooth; }
@@ -55,33 +108,57 @@
         margin: 0;
         background: var(--paper);
         color: var(--ink);
-        font-family: "Plus Jakarta Sans", system-ui, sans-serif;
+        font-family: "Onest", system-ui, sans-serif;
+        font-size: 15px;
         -webkit-font-smoothing: antialiased;
         text-rendering: optimizeLegibility;
+        transition: background-color .2s ease;
       }
 
-      /* Design utility classes */
+      h1, h2, h3, .display {
+        font-family: "Bricolage Grotesque", "Onest", sans-serif;
+        letter-spacing: -0.02em;
+      }
+
       .r { border-radius: var(--radius); }
 
       .num {
+        font-family: "Bricolage Grotesque", "Onest", sans-serif;
         font-variant-numeric: tabular-nums;
-        letter-spacing: -0.01em;
+        letter-spacing: -0.015em;
       }
 
+      /* Small section label: sentence case, quiet. */
       .eyebrow {
-        font-family: "JetBrains Mono", monospace;
-        text-transform: uppercase;
-        letter-spacing: 0.13em;
-        font-size: 0.6875rem;
+        font-size: 0.8125rem;
         font-weight: 500;
-        color: var(--faint);
+        color: var(--muted-ink);
         white-space: nowrap;
       }
 
-      .focus-ring:focus-visible {
+      .card {
+        background: var(--surface);
+        border: 1px solid var(--line);
+        border-radius: var(--radius-lg);
+        box-shadow: var(--shadow);
+      }
+
+      .kbd {
+        display: inline-flex; align-items: center; justify-content: center;
+        min-width: 1.35rem; height: 1.35rem; padding: 0 .3rem;
+        font-size: .72rem; font-weight: 600;
+        border-radius: 6px;
+        border: 1px solid color-mix(in oklab, currentColor 30%, transparent);
+        opacity: .8;
+      }
+
+      .focus-ring:focus-visible, button:focus-visible, a:focus-visible {
         outline: 2px solid var(--accent-color);
         outline-offset: 2px;
       }
+
+      input[type="date"] { color-scheme: light; }
+      .dark input[type="date"] { color-scheme: dark; }
 
       /* Scrollbars */
       ::-webkit-scrollbar { width: 9px; height: 9px; }
@@ -92,26 +169,40 @@
       .no-scrollbar::-webkit-scrollbar { display: none; }
       .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
 
-      /* Existing utility aliases */
       .safe-area-bottom { padding-bottom: env(safe-area-inset-bottom, 0px); }
       .scrollbar-hide::-webkit-scrollbar { display: none; }
 
-      /* Animations */
+      /* Motion — only in answer to an action (open, confirm). */
       @keyframes slideUp   { from { transform: translateY(100%); } to { transform: translateY(0); } }
-      @keyframes slideRight { from { transform: translateX(100%); } to { transform: translateX(0); } }
+      @keyframes slideRight { from { transform: translateX(-100%); } to { transform: translateX(0); } }
       @keyframes fadeIn    { from { opacity: 0; } to { opacity: 1; } }
+      @keyframes popIn     { from { opacity: 0; transform: translateY(8px) scale(.98); } to { opacity: 1; transform: none; } }
       @keyframes slideInFromRight { from { transform: translateX(100%); } to { transform: translateX(0); } }
       @keyframes slideInFromTop   { from { transform: translateY(-100%); opacity: 0; } to { transform: translateY(0); opacity: 1; } }
       @keyframes zoomIn95  { from { opacity: 0; transform: scale(0.95); } to { opacity: 1; transform: scale(1); } }
+      @keyframes flash     { from { background: var(--accent-soft); } to { background: transparent; } }
 
-      .slide-up    { animation: slideUp    .38s cubic-bezier(0.16,1,0.3,1); }
-      .slide-right { animation: slideRight .38s cubic-bezier(0.16,1,0.3,1); }
-      .overlay-in  { animation: fadeIn .25s ease; }
-      .animate-in  { animation-duration: 300ms; animation-timing-function: cubic-bezier(0.16, 1, 0.3, 1); animation-fill-mode: forwards; }
+      .slide-up    { animation: slideUp    .34s cubic-bezier(0.16,1,0.3,1); }
+      .slide-right { animation: slideRight .34s cubic-bezier(0.16,1,0.3,1); }
+      .pop-in      { animation: popIn .26s cubic-bezier(0.16,1,0.3,1); }
+      .overlay-in  { animation: fadeIn .2s ease; }
+      .flash       { animation: flash 1.6s ease-out; }
+      .animate-in  { animation-duration: 260ms; animation-timing-function: cubic-bezier(0.16, 1, 0.3, 1); animation-fill-mode: forwards; }
       .fade-in     { animation-name: fadeIn; }
       .slide-in-from-right { animation-name: slideInFromRight; }
       .slide-in-from-top   { animation: slideInFromTop 300ms cubic-bezier(0.16, 1, 0.3, 1); }
       .zoom-in-95  { animation-name: zoomIn95; }
+
+      @media (min-width: 640px) {
+        .sheet-panel { animation: popIn .26s cubic-bezier(0.16,1,0.3,1); }
+      }
+      @media (max-width: 639px) {
+        .sheet-panel { animation: slideUp .34s cubic-bezier(0.16,1,0.3,1); }
+      }
+
+      @media (prefers-reduced-motion: reduce) {
+        *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; }
+      }
     </style>
     <script>
       tailwind.config = {
@@ -119,16 +210,15 @@
         theme: {
           extend: {
             colors: {
-              /* New design tokens */
               paper:         "var(--paper)",
               surface:       "var(--surface)",
+              "surface-2":   "var(--surface-2)",
               ink:           "var(--ink)",
               faint:         "var(--faint)",
               line:          "var(--line)",
               "accent-soft": "var(--accent-soft)",
               "warn-soft":   "var(--warn-soft)",
 
-              /* Shadcn/legacy tokens */
               border:     "hsl(var(--border))",
               input:      "hsl(var(--input))",
               ring:       "hsl(var(--ring))",
@@ -164,13 +254,19 @@
               },
             },
             fontFamily: {
-              sans: ['"Plus Jakarta Sans"', 'system-ui', 'sans-serif'],
-              mono: ['"JetBrains Mono"', 'ui-monospace', 'monospace'],
+              sans:    ['"Onest"', 'system-ui', 'sans-serif'],
+              display: ['"Bricolage Grotesque"', '"Onest"', 'sans-serif'],
+              /* Older screens use font-mono for small figures; keep them in the body face. */
+              mono:    ['"Onest"', 'system-ui', 'sans-serif'],
+            },
+            borderColor: {
+              DEFAULT: "hsl(var(--border))",
             },
             borderRadius: {
-              lg: "0.5rem",
-              md: "calc(0.5rem - 2px)",
-              sm: "calc(0.5rem - 4px)",
+              xl: "var(--radius-lg)",
+              lg: "var(--radius)",
+              md: "var(--radius-sm)",
+              sm: "6px",
             },
           }
         }

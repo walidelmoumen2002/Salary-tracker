@@ -33,22 +33,19 @@ const XIcon: React.FC<React.SVGProps<SVGSVGElement>> = (props) => (
 );
 
 interface FixedExpensesProps {
-    initialFixedExpenses: FixedExpense[];
+    /** Owned by App so the budget split stays in step with edits made here. */
+    fixedExpenses: FixedExpense[];
+    setFixedExpenses: React.Dispatch<React.SetStateAction<FixedExpense[]>>;
     user: User | null;
 }
 
-export const FixedExpenses: React.FC<FixedExpensesProps> = ({ initialFixedExpenses, user }) => {
-    const [fixedExpenses, setFixedExpenses] = useState<FixedExpense[]>(initialFixedExpenses);
+export const FixedExpenses: React.FC<FixedExpensesProps> = ({ fixedExpenses, setFixedExpenses, user }) => {
     const [newTask, setNewTask] = useState('');
     const [newAmount, setNewAmount] = useState('');
     const [error, setError] = useState<string | null>(null);
     const [editingId, setEditingId] = useState<string | null>(null);
     const [editTask, setEditTask] = useState('');
     const [editAmount, setEditAmount] = useState('');
-
-    useEffect(() => {
-        setFixedExpenses(initialFixedExpenses);
-    }, [initialFixedExpenses]);
 
     // Bills are paid again every month, so every "paid" tick is cleared the
     // first time the app is opened in a new month. The month we last cleared
@@ -232,7 +229,7 @@ export const FixedExpenses: React.FC<FixedExpensesProps> = ({ initialFixedExpens
                             <p className="text-lg sm:text-lg font-bold">{formatCurrency(totalAmount)}</p>
                         </div>
                         <div className="flex items-center gap-2">
-                            <p className="text-xs text-green-500">{formatCurrency(paidAmount)} paid</p>
+                            <p className="text-xs text-primary">{formatCurrency(paidAmount)} paid</p>
                             {hasCompletedTasks && (
                                 <Button
                                     variant="ghost"
@@ -312,7 +309,7 @@ export const FixedExpenses: React.FC<FixedExpensesProps> = ({ initialFixedExpens
                                                 type="checkbox"
                                                 checked={task.is_completed}
                                                 onChange={() => toggleTask(task.id, task.is_completed)}
-                                                className="h-5 w-5 rounded border-gray-300 text-primary focus:ring-primary"
+                                                className="h-5 w-5 rounded accent-[hsl(var(--primary))] cursor-pointer"
                                             />
                                             <span className={task.is_completed ? 'line-through text-muted-foreground' : ''}>
                                                 {task.task}

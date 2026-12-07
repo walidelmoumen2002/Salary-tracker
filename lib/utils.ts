@@ -3,11 +3,14 @@ export function cn(...inputs: (string | undefined | null | false)[]) {
   return inputs.filter(Boolean).join(" ");
 }
 
+const wholeFormat = new Intl.NumberFormat("fr-FR", { maximumFractionDigits: 0 });
+const centsFormat = new Intl.NumberFormat("fr-FR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+/** 1234 → "1 234 MAD", 1234.5 → "1 234,50 MAD". */
 export function formatCurrency(amount: number) {
-  return new Intl.NumberFormat("ar-MA", {
-    style: "currency",
-    currency: "MAD",
-  }).format(amount);
+  const rounded = Math.round(amount * 100) / 100;
+  const f = Number.isInteger(rounded) ? wholeFormat : centsFormat;
+  return `${f.format(rounded)} MAD`;
 }
 
 /** "YYYY-MM" key for a Date or for an expense date string ("YYYY-MM-DD"). */

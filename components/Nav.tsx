@@ -1,4 +1,5 @@
 import React from 'react';
+import { HomeIcon, ListIcon, RepeatIcon, PieIcon, PlusIcon } from './icons';
 
 export type Page = 'dashboard' | 'expenses' | 'history' | 'fixedExpenses' | 'debts' | 'savings' | 'budgets' | 'reports';
 
@@ -8,99 +9,52 @@ interface NavProps {
   onAdd?: () => void;
 }
 
-const DashboardIcon = (p: React.SVGProps<SVGSVGElement>) => (
-  <svg xmlns="http://www.w3.org/2000/svg" width={20} height={20} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" {...p}>
-    <rect x="3" y="3" width="7" height="9" rx="0.5"/><rect x="14" y="3" width="7" height="5" rx="0.5"/>
-    <rect x="14" y="12" width="7" height="9" rx="0.5"/><rect x="3" y="16" width="7" height="5" rx="0.5"/>
-  </svg>
-);
-
-const WalletIcon = (p: React.SVGProps<SVGSVGElement>) => (
-  <svg xmlns="http://www.w3.org/2000/svg" width={20} height={20} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" {...p}>
-    <path d="M19 7V5a1 1 0 0 0-1-1H5a2 2 0 0 0 0 4h14a1 1 0 0 1 1 1v8a1 1 0 0 1-1 1H5a2 2 0 0 1-2-2V6"/><path d="M16 12h.01"/>
-  </svg>
-);
-
-const PlusIcon = (p: React.SVGProps<SVGSVGElement>) => (
-  <svg xmlns="http://www.w3.org/2000/svg" width={22} height={22} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" {...p}>
-    <path d="M12 5v14M5 12h14"/>
-  </svg>
-);
-
-const PieIcon = (p: React.SVGProps<SVGSVGElement>) => (
-  <svg xmlns="http://www.w3.org/2000/svg" width={20} height={20} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" {...p}>
-    <path d="M12 3v9l7.5 4.3A9 9 0 1 0 12 3z"/><path d="M12 3a9 9 0 0 1 7.5 13.3"/>
-  </svg>
-);
-
-const HistoryIcon = (p: React.SVGProps<SVGSVGElement>) => (
-  <svg xmlns="http://www.w3.org/2000/svg" width={20} height={20} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" {...p}>
-    <path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l3.5 2"/>
-  </svg>
-);
-
 const PRIMARY_NAV = [
-  { page: 'dashboard' as Page, label: 'Home',     Icon: DashboardIcon },
-  { page: 'expenses'  as Page, label: 'Expenses', Icon: WalletIcon    },
-  // center FAB slot
-  { page: 'history'   as Page, label: 'History',  Icon: HistoryIcon   },
-  { page: 'budgets'   as Page, label: 'Budgets',  Icon: PieIcon       },
+  { page: 'dashboard'     as Page, label: 'Overview', Icon: HomeIcon },
+  { page: 'expenses'      as Page, label: 'Expenses', Icon: ListIcon },
+  // centre: add button
+  { page: 'fixedExpenses' as Page, label: 'Bills',    Icon: RepeatIcon },
+  { page: 'budgets'       as Page, label: 'Budgets',  Icon: PieIcon },
 ];
 
 export const MobileNav: React.FC<NavProps> = ({ currentPage, setCurrentPage, onAdd }) => {
+  const btn = ({ page, label, Icon }: typeof PRIMARY_NAV[number]) => {
+    const active = currentPage === page;
+    return (
+      <button
+        key={page}
+        onClick={() => setCurrentPage(page)}
+        aria-current={active ? 'page' : undefined}
+        className="flex flex-col items-center justify-center gap-1 h-full"
+        style={{ color: active ? 'var(--accent-color)' : 'var(--faint)' }}
+      >
+        <Icon size={21} />
+        <span className="text-[0.68rem] font-semibold">{label}</span>
+      </button>
+    );
+  };
+
   return (
     <nav
       className="md:hidden fixed bottom-0 inset-x-0 z-30 border-t safe-area-bottom"
-      style={{ background: 'color-mix(in oklab, var(--surface) 95%, transparent)', backdropFilter: 'blur(8px)', borderColor: 'var(--line)' }}
+      style={{ background: 'color-mix(in oklab, var(--surface) 92%, transparent)', backdropFilter: 'blur(12px)', borderColor: 'var(--line)' }}
     >
-      <div className="grid grid-cols-5 items-center h-16">
-        {/* First 2 nav items */}
-        {PRIMARY_NAV.slice(0, 2).map(({ page, label, Icon }) => (
-          <NavBtn key={page} page={page} label={label} Icon={Icon} current={currentPage} set={setCurrentPage} />
-        ))}
-
-        {/* Center FAB */}
+      <div className="grid grid-cols-5 items-center h-[64px]">
+        {PRIMARY_NAV.slice(0, 2).map(btn)}
         <div className="flex justify-center">
           <button
             onClick={onAdd}
-            className="focus-ring h-12 w-12 -mt-6 flex items-center justify-center text-white shadow-lg"
-            style={{ background: 'var(--accent-color)', borderRadius: 'var(--radius)' }}
+            className="h-14 w-14 -mt-7 rounded-full flex items-center justify-center shadow-lg transition-transform active:scale-95"
+            style={{ background: 'var(--accent-color)', color: 'var(--accent-ink)', boxShadow: '0 10px 24px -8px color-mix(in oklab, var(--accent-color) 70%, transparent), 0 0 0 5px var(--paper)' }}
             aria-label="Add expense"
           >
-            <PlusIcon />
+            <PlusIcon size={24} />
           </button>
         </div>
-
-        {/* Last 2 nav items */}
-        {PRIMARY_NAV.slice(2).map(({ page, label, Icon }) => (
-          <NavBtn key={page} page={page} label={label} Icon={Icon} current={currentPage} set={setCurrentPage} />
-        ))}
+        {PRIMARY_NAV.slice(2).map(btn)}
       </div>
     </nav>
   );
 };
-
-interface NavBtnProps {
-  key?: React.Key;
-  page: Page;
-  label: string;
-  Icon: (p: React.SVGProps<SVGSVGElement>) => React.ReactElement;
-  current: Page;
-  set: (p: Page) => void;
-}
-
-function NavBtn({ page, label, Icon, current, set }: NavBtnProps) {
-  const active = current === page;
-  return (
-    <button
-      onClick={() => set(page)}
-      className="focus-ring flex flex-col items-center gap-1 py-2 transition-colors"
-      style={{ color: active ? 'var(--accent-color)' : 'var(--faint)' }}
-    >
-      <Icon />
-      <span style={{ fontSize: '0.62rem', fontWeight: 500 }}>{label}</span>
-    </button>
-  );
-}
 
 export const Nav: React.FC<NavProps> = () => null;

@@ -1,187 +1,139 @@
 import React, { useState } from 'react';
 import { formatCurrency } from '../lib/utils';
+import { PencilIcon, PlusIcon, CheckIcon, XIcon } from './icons';
 
-interface SummaryCardsProps {
+interface MonthHeroProps {
   salary: number;
   setSalary?: (s: number) => void;
-  totalExpenses: number;
-  remainingBalance: number;
-  /** Month these totals cover, e.g. "August". */
-  monthLabel?: string;
-  /** Day the counters start over, e.g. "September 1". */
-  resetsOn?: string;
-  onViewHistory?: () => void;
+  /** Sum of the monthly bills. */
+  billsTotal: number;
+  /** Logged spending this month (bills excluded). */
+  spent: number;
+  monthLabel: string;
+  resetsOn: string;
+  /** Days left in the month, today included. */
+  daysLeft: number;
+  onAdd: () => void;
 }
 
-const ArrowUpIcon = (p: React.SVGProps<SVGSVGElement>) => (
-  <svg xmlns="http://www.w3.org/2000/svg" width={12} height={12} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" {...p}>
-    <path d="M12 19V5M6 11l6-6 6 6"/>
-  </svg>
-);
-
-const ArrowDownIcon = (p: React.SVGProps<SVGSVGElement>) => (
-  <svg xmlns="http://www.w3.org/2000/svg" width={12} height={12} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" {...p}>
-    <path d="M12 5v14M6 13l6 6 6-6"/>
-  </svg>
-);
-
-export const SummaryCards: React.FC<SummaryCardsProps> = ({
-  salary, setSalary, totalExpenses, remainingBalance, monthLabel, resetsOn, onViewHistory,
+/**
+ * The one loud element on the page: what is left of this month's salary once
+ * bills and logged spending are taken out, and what that means per day.
+ */
+export const SummaryCards: React.FC<MonthHeroProps> = ({
+  salary, setSalary, billsTotal, spent, monthLabel, resetsOn, daysLeft, onAdd,
 }) => {
-  const [editingSalary, setEditingSalary] = useState(false);
-  const [salaryInput, setSalaryInput] = useState(String(salary));
+  const [editing, setEditing] = useState(false);
+  const [input, setInput] = useState(String(salary));
 
-  const pct = salary > 0 ? (totalExpenses / salary) * 100 : 0;
-  const over = pct >= 90;
-  const near = pct >= 75;
-  const tone = over ? 'var(--warn-color)' : 'var(--accent-color)';
-  const savedPct = salary > 0 ? Math.round((remainingBalance / salary) * 100) : 0;
+  const left = salary - billsTotal - spent;
+  const over = left < 0;
+  const perDay = daysLeft > 0 ? Math.floor(Math.max(left, 0) / daysLeft) : 0;
 
-  const saveSalary = () => {
-    const v = parseFloat(salaryInput);
+  const base = Math.max(salary, billsTotal + spent) || 1;
+  const seg = (v: number) => `${Math.max((v / base) * 100, 0)}%`;
+
+  const save = () => {
+    const v = parseFloat(input.replace(',', '.'));
     if (!isNaN(v) && v >= 0 && setSalary) setSalary(v);
-    setEditingSalary(false);
+    setEditing(false);
   };
 
-  const Card = ({ children, className = '' }: { children: React.ReactNode; className?: string }) => (
-    <div
-      className={'bg-surface border p-5 ' + className}
-      style={{ borderColor: 'var(--line)', borderRadius: 'var(--radius)' }}
-    >
-      {children}
-    </div>
-  );
-
   return (
-    <div className="space-y-3">
-      {/* 3 stat cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-        {/* Income */}
-        <Card>
-          <p className="eyebrow">Monthly income</p>
-          {editingSalary ? (
-            <div className="flex gap-2 mt-2">
-              <input
-                type="number"
-                value={salaryInput}
-                onChange={e => setSalaryInput(e.target.value)}
-                className="flex-1 h-9 px-3 text-sm border bg-paper text-ink num"
-                style={{ borderColor: 'var(--line)', borderRadius: 'var(--radius)' }}
-                autoFocus
-                onKeyDown={e => e.key === 'Enter' && saveSalary()}
-              />
-              <button
-                onClick={saveSalary}
-                className="h-9 px-3 text-sm font-semibold text-white"
-                style={{ background: 'var(--accent-color)', borderRadius: 'var(--radius)' }}
-              >
-                Save
-              </button>
-              <button
-                onClick={() => setEditingSalary(false)}
-                className="h-9 px-3 text-sm font-medium text-muted-foreground border"
-                style={{ borderColor: 'var(--line)', borderRadius: 'var(--radius)' }}
-              >
-                ×
-              </button>
-            </div>
-          ) : (
-            <>
-              <p className="num text-[2rem] font-bold tracking-tight mt-2 leading-none text-ink">
-                {formatCurrency(salary)}
-              </p>
-              <div className="mt-2.5 flex items-center gap-2">
-                <span className="font-mono text-[0.72rem] text-muted-foreground">Paid monthly</span>
-                {setSalary && (
-                  <button
-                    onClick={() => { setSalaryInput(String(salary)); setEditingSalary(true); }}
-                    className="font-mono text-[0.68rem] underline-offset-2 hover:underline"
-                    style={{ color: 'var(--accent-color)' }}
-                  >
-                    Edit
-                  </button>
+    <section
+      className="relative overflow-hidden rounded-[26px] p-6 sm:p-8"
+      style={{ background: 'var(--hero)', color: 'var(--hero-ink)' }}
+      aria-label={`${monthLabel} summary`}
+    >
+      <div className="grid gap-8 xl:grid-cols-[1.4fr_1fr] xl:gap-12 items-end">
+        {/* Left: the number */}
+        <div>
+          <p className="text-[0.95rem]" style={{ color: 'var(--hero-muted)' }}>
+            {over ? `Over budget for ${monthLabel}` : `Left to spend in ${monthLabel}`}
+          </p>
+          <p
+            className="num font-bold mt-2 leading-[0.95]"
+            style={{ fontSize: 'clamp(2.75rem, 8vw, 4.75rem)', color: over ? '#FFB59A' : 'var(--hero-ink)' }}
+          >
+            {formatCurrency(Math.abs(left))}
+          </p>
+          <p className="mt-4 text-[1rem] max-w-[34ch]" style={{ color: 'var(--hero-muted)' }}>
+            {over
+              ? <>Spending has passed your salary. It resets on {resetsOn}.</>
+              : <>That's about <strong className="font-semibold" style={{ color: 'var(--hero-ink)' }}>{formatCurrency(perDay)} a day</strong> for the next {daysLeft} {daysLeft === 1 ? 'day' : 'days'}.</>}
+          </p>
+
+          {/* Envelope bar */}
+          <div className="mt-6 flex h-3 w-full overflow-hidden rounded-full" style={{ background: 'rgba(255,255,255,.08)' }} role="img"
+            aria-label={`Bills ${formatCurrency(billsTotal)}, spent ${formatCurrency(spent)}, left ${formatCurrency(Math.max(left, 0))}`}>
+            <span style={{ width: seg(billsTotal), background: 'rgba(255,255,255,.38)' }} />
+            <span style={{ width: seg(spent), background: over ? '#FF8F6B' : '#7FD6B6' }} />
+          </div>
+          <div className="mt-3 flex flex-wrap gap-x-5 gap-y-1 text-sm" style={{ color: 'var(--hero-muted)' }}>
+            <span className="inline-flex items-center gap-2"><i className="h-2 w-2 rounded-full" style={{ background: 'rgba(255,255,255,.5)' }} />Bills</span>
+            <span className="inline-flex items-center gap-2"><i className="h-2 w-2 rounded-full" style={{ background: over ? '#FF8F6B' : '#7FD6B6' }} />Spent</span>
+            <span className="inline-flex items-center gap-2"><i className="h-2 w-2 rounded-full" style={{ background: 'rgba(255,255,255,.14)' }} />Left</span>
+          </div>
+        </div>
+
+        {/* Right: the arithmetic, plus the action */}
+        <div>
+          <dl className="divide-y" style={{ borderColor: 'rgba(255,255,255,.1)' }}>
+            <div className="flex items-center justify-between py-3" style={{ borderColor: 'rgba(255,255,255,.1)' }}>
+              <dt style={{ color: 'var(--hero-muted)' }}>Salary</dt>
+              <dd className="flex items-center gap-2">
+                {editing ? (
+                  <span className="flex items-center gap-1">
+                    <input
+                      autoFocus
+                      inputMode="decimal"
+                      value={input}
+                      onChange={e => setInput(e.target.value.replace(/[^0-9.,]/g, ''))}
+                      onKeyDown={e => { if (e.key === 'Enter') save(); if (e.key === 'Escape') setEditing(false); }}
+                      className="num w-28 h-9 px-3 rounded-[10px] text-right bg-white/10 focus:outline-none focus:ring-2 focus:ring-white/40"
+                      aria-label="Monthly salary"
+                    />
+                    <button onClick={save} className="h-9 w-9 rounded-full flex items-center justify-center bg-white/15" aria-label="Save salary"><CheckIcon size={16} /></button>
+                    <button onClick={() => setEditing(false)} className="h-9 w-9 rounded-full flex items-center justify-center" aria-label="Cancel"><XIcon size={16} /></button>
+                  </span>
+                ) : (
+                  <>
+                    <span className="num font-semibold text-lg">{formatCurrency(salary)}</span>
+                    {setSalary && (
+                      <button
+                        onClick={() => { setInput(String(salary)); setEditing(true); }}
+                        className="h-8 w-8 rounded-full flex items-center justify-center hover:bg-white/10"
+                        style={{ color: 'var(--hero-muted)' }}
+                        aria-label="Edit salary"
+                      >
+                        <PencilIcon size={14} />
+                      </button>
+                    )}
+                  </>
                 )}
-              </div>
-            </>
-          )}
-        </Card>
+              </dd>
+            </div>
+            <div className="flex items-center justify-between py-3" style={{ borderColor: 'rgba(255,255,255,.1)' }}>
+              <dt style={{ color: 'var(--hero-muted)' }}>Monthly bills</dt>
+              <dd className="num font-semibold text-lg">− {formatCurrency(billsTotal)}</dd>
+            </div>
+            <div className="flex items-center justify-between py-3" style={{ borderColor: 'rgba(255,255,255,.1)' }}>
+              <dt style={{ color: 'var(--hero-muted)' }}>Spent so far</dt>
+              <dd className="num font-semibold text-lg">− {formatCurrency(spent)}</dd>
+            </div>
+          </dl>
 
-        {/* Spent */}
-        <Card>
-          <p className="eyebrow">Spent so far{monthLabel ? ` · ${monthLabel}` : ''}</p>
-          <p className="num text-[2rem] font-bold tracking-tight mt-2 leading-none text-ink">
-            {formatCurrency(totalExpenses)}
-          </p>
-          <div className="mt-2.5 flex items-center gap-2 flex-wrap">
-            <span className="font-mono text-[0.72rem] text-muted-foreground">
-              {pct.toFixed(0)}% of income
-            </span>
-            {resetsOn && (
-              <span className="font-mono text-[0.68rem] text-muted-foreground">· resets {resetsOn}</span>
-            )}
-          </div>
-        </Card>
-
-        {/* Remaining */}
-        <Card>
-          <p className="eyebrow">Remaining</p>
-          <p className="num text-[2rem] font-bold tracking-tight mt-2 leading-none" style={{ color: 'var(--accent-color)' }}>
-            {formatCurrency(Math.max(remainingBalance, 0))}
-          </p>
-          <div className="mt-2.5">
-            <span className="font-mono text-[0.72rem] text-muted-foreground">
-              {savedPct}% of income unspent
-            </span>
-          </div>
-        </Card>
-      </div>
-
-      {/* Budget progress */}
-      <div
-        className="bg-surface border p-5"
-        style={{ borderColor: 'var(--line)', borderRadius: 'var(--radius)' }}
-      >
-        <div className="flex items-end justify-between mb-3">
-          <div>
-            <p className="eyebrow">Spent in {monthLabel || 'this month'}</p>
-            <p className="num text-2xl font-bold mt-1 text-ink">
-              {formatCurrency(totalExpenses)}
-              <span className="text-sm font-medium text-muted-foreground"> / {formatCurrency(salary)}</span>
-            </p>
-          </div>
-          <span className="num text-2xl font-bold" style={{ color: tone }}>{pct.toFixed(0)}%</span>
-        </div>
-
-        <div
-          className="relative h-2.5 bg-paper border overflow-hidden"
-          style={{ borderColor: 'var(--line)', borderRadius: 'var(--radius)' }}
-        >
-          <div
-            className="h-full"
-            style={{ width: Math.min(pct, 100) + '%', background: tone, borderRadius: 'var(--radius)' }}
-          />
-        </div>
-
-        <div className="flex items-center justify-between mt-3 gap-3">
-          <span className="font-mono text-[0.7rem] text-muted-foreground">
-            {over ? 'Over pace — ease up' : near ? 'Approaching your limit' : 'On a comfortable pace'}
-          </span>
-          <div className="flex items-center gap-3">
-            <span className="font-mono text-[0.7rem] text-muted-foreground">
-              {formatCurrency(Math.max(salary - totalExpenses, 0))} left
-            </span>
-            {onViewHistory && (
-              <button
-                onClick={onViewHistory}
-                className="focus-ring font-mono text-[0.7rem] underline-offset-2 hover:underline"
-                style={{ color: 'var(--accent-color)' }}
-              >
-                History
-              </button>
-            )}
-          </div>
+          <button
+            onClick={onAdd}
+            className="mt-5 w-full hidden md:inline-flex items-center justify-center gap-2 h-12 rounded-full font-semibold transition-transform active:scale-[0.98]"
+            style={{ background: '#7FD6B6', color: '#0E2A21' }}
+          >
+            <PlusIcon size={18} /> Add an expense
+          </button>
         </div>
       </div>
-    </div>
+    </section>
   );
 };
+
+export default SummaryCards;

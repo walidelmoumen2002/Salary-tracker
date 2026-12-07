@@ -2,9 +2,8 @@ import React, { useState, useMemo, useCallback, useEffect } from 'react';
 import { Expense, Category, FixedExpense, DEFAULT_CATEGORIES, Debt, SavingsGoal } from './types';
 import { Header } from './components/Header';
 import { SummaryCards } from './components/SummaryCards';
-import { AddExpense } from './components/AddExpense';
+import { QuickAdd, QuickAddMode } from './components/QuickAdd';
 import { ExpenseDashboard } from './components/ExpenseDashboard';
-import { ExpenseList } from './components/ExpenseList';
 import { ThemeProvider } from './contexts/ThemeContext';
 import { supabase } from './lib/supabase';
 import Auth from './components/Auth';
@@ -18,175 +17,145 @@ import { Sidebar } from './components/Sidebar';
 import { BudgetManager } from './components/BudgetManager';
 import { MonthlyReport } from './components/MonthlyReport';
 import { History } from './components/History';
+import { BudgetSplit } from './components/BudgetSplit';
+import { Toast, ToastData } from './components/Toast';
+import { CategoryGlyph, TrashIcon, PlusIcon, CheckIcon } from './components/icons';
 import { formatCurrency, getErrorMessage, currentMonthKey, formatMonthLabel, nextMonthStartLabel } from './lib/utils';
 
 // ── Trend chart (cumulative spend for the current month) ────────────────────
-function TrendChart({ expenses, salary }: { expenses: Expense[]; salary: number }) {
+function TrendChart({ expenses, budget }: { expenses: Expense[]; budget: number }) {
   const now = new Date();
   const year = now.getFullYear();
   const month = now.getMonth();
   const daysInMonth = new Date(year, month + 1, 0).getDate();
   const today = now.getDate();
 
-  const monthExpenses = expenses.filter(e => {
-    const [ey, em] = e.date.split('-').map(Number);
-    return ey === year && em - 1 === month;
-  });
-
   const perDay = new Array(daysInMonth + 2).fill(0);
-  monthExpenses.forEach(e => { perDay[parseInt(e.date.slice(-2), 10)] += e.amount; });
+  expenses.forEach(e => { perDay[parseInt(e.date.slice(-2), 10)] += e.amount; });
 
-  const series: { day: number; value: number }[] = [];
+  const series: number[] = [];
   let run = 0;
-  for (let d = 1; d <= daysInMonth; d++) { run += perDay[d]; series.push({ day: d, value: run }); }
+  for (let d = 1; d <= today; d++) { run += perDay[d]; series.push(run); }
 
-  const W = 720, H = 168, padB = 22, padT = 10;
-  const maxY = Math.max(salary, (series[series.length - 1]?.value || 0)) * 1.04 || 1;
-  const n = series.length;
-  const sx = (i: number) => (i / (n - 1)) * W;
+  const W = 720, H = 180, padB = 8, padT = 12;
+  const maxY = Math.max(budget, run) * 1.08 || 1;
+  const sx = (day: number) => ((day - 1) / Math.max(daysInMonth - 1, 1)) * W;
   const sy = (v: number) => padT + (1 - v / maxY) * (H - padB - padT);
 
-  const linePts = series.map((_, i) => [sx(i), sy(series[i].value)] as [number, number]);
-  const linePath = linePts.map((p, i) => (i ? 'L' : 'M') + p[0].toFixed(1) + ' ' + p[1].toFixed(1)).join(' ');
-  const areaPath = linePts.length > 1
-    ? linePath + ` L ${W} ${H - padB} L 0 ${H - padB} Z`
-    : '';
-  const salaryY = sy(salary);
-
-  const todayIdx = Math.min(today - 1, n - 1);
-  const todayVal = series[todayIdx]?.value ?? 0;
-
-  const monthLabel = now.toLocaleDateString('en-US', { month: 'long' });
+  const pts = series.map((v, i) => [sx(i + 1), sy(v)] as const);
+  const line = pts.map((p, i) => (i ? 'L' : 'M') + p[0].toFixed(1) + ' ' + p[1].toFixed(1)).join(' ');
+  const area = pts.length > 1 ? `${line} L ${pts[pts.length - 1][0]} ${H - padB} L 0 ${H - padB} Z` : '';
+  // An even pace would spend the whole budget by the last day.
+  const pace = `M 0 ${sy(0)} L ${W} ${sy(budget)}`;
+  const last = pts[pts.length - 1];
+  const monthShort = now.toLocaleDateString('en-US', { month: 'short' });
 
   return (
     <div className="w-full">
-      <svg viewBox={`0 0 ${W} ${H}`} width="100%" height={H} preserveAspectRatio="none" className="overflow-visible">
+      <svg viewBox={`0 0 ${W} ${H}`} width="100%" height={H} preserveAspectRatio="none" className="overflow-visible" role="img"
+        aria-label={`Spent ${formatCurrency(run)} by day ${today}, against an even pace to ${formatCurrency(budget)}`}>
         <defs>
           <linearGradient id="trendFill" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stopColor="var(--accent-color)" stopOpacity="0.14" />
+            <stop offset="0%" stopColor="var(--accent-color)" stopOpacity="0.18" />
             <stop offset="100%" stopColor="var(--accent-color)" stopOpacity="0" />
           </linearGradient>
         </defs>
-        {salary > 0 && (
-          <line x1="0" y1={salaryY} x2={W} y2={salaryY} stroke="var(--faint)" strokeWidth="1" strokeDasharray="2 4" />
-        )}
-        {areaPath && <path d={areaPath} fill="url(#trendFill)" />}
-        {linePath && (
-          <path d={linePath} fill="none" stroke="var(--accent-color)" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
-        )}
-        {n > 0 && (
-          <circle cx={sx(todayIdx)} cy={sy(todayVal)} r="3.5" fill="white" stroke="var(--accent-color)" strokeWidth="2" />
-        )}
+        <line x1="0" x2={W} y1={H - padB} y2={H - padB} stroke="var(--line)" />
+        {budget > 0 && <path d={pace} stroke="var(--faint)" strokeWidth="1.5" strokeDasharray="4 6" fill="none" vectorEffect="non-scaling-stroke" />}
+        {area && <path d={area} fill="url(#trendFill)" />}
+        {line && <path d={line} fill="none" stroke="var(--accent-color)" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" vectorEffect="non-scaling-stroke" />}
+        {last && <circle cx={last[0]} cy={last[1]} r="5" fill="var(--surface)" stroke="var(--accent-color)" strokeWidth="2.5" vectorEffect="non-scaling-stroke" />}
       </svg>
-      <div className="flex justify-between mt-1.5 px-0.5">
-        <span className="font-mono text-muted-foreground" style={{ fontSize: '0.62rem', letterSpacing: '0.1em', textTransform: 'uppercase' }}>
-          {monthLabel} 1
-        </span>
-        <span className="font-mono text-muted-foreground" style={{ fontSize: '0.62rem' }}>
-          income ceiling {formatCurrency(salary)}
-        </span>
-        <span className="font-mono text-muted-foreground" style={{ fontSize: '0.62rem', letterSpacing: '0.1em', textTransform: 'uppercase' }}>
-          {monthLabel} {daysInMonth}
-        </span>
+      <div className="flex justify-between mt-2 text-xs" style={{ color: 'var(--faint)' }}>
+        <span>{monthShort} 1</span>
+        <span className="inline-flex items-center gap-1.5"><i className="inline-block w-4 border-t-2 border-dashed" style={{ borderColor: 'var(--faint)' }} /> even pace</span>
+        <span>{monthShort} {daysInMonth}</span>
       </div>
     </div>
   );
 }
 
-// ── Category breakdown (horizontal bars) ───────────────────────────────────
+// ── Category breakdown ──────────────────────────────────────────────────────
 function CategoryBreakdown({ expenses }: { expenses: Expense[] }) {
   const total = expenses.reduce((s, e) => s + e.amount, 0);
   const totals = Object.entries(
     expenses.reduce((acc, e) => { acc[e.category] = (acc[e.category] || 0) + e.amount; return acc; }, {} as Record<string, number>)
-  ).sort((a, b) => b[1] - a[1]).slice(0, 6);
+  ).sort((a, b) => b[1] - a[1]).slice(0, 5);
 
   if (totals.length === 0) {
-    return (
-      <div className="flex items-center justify-center h-32 text-sm text-muted-foreground">
-        No expenses yet
-      </div>
-    );
+    return <p className="py-6 text-sm" style={{ color: 'var(--muted-ink)' }}>Categories show up here once you log something.</p>;
   }
 
+  const max = totals[0][1];
   return (
-    <div className="space-y-3.5">
-      {totals.map(([cat, value], i) => {
-        const pct = total > 0 ? (value / total) * 100 : 0;
-        const op = 1 - i * 0.13;
-        return (
-          <div key={cat}>
-            <div className="flex items-baseline justify-between mb-1.5">
-              <span className="text-sm font-medium text-ink truncate">{cat}</span>
-              <div className="flex items-baseline gap-2 flex-shrink-0 ml-2">
-                <span className="num text-sm font-semibold text-ink">{formatCurrency(value)}</span>
-                <span className="font-mono text-muted-foreground text-right" style={{ fontSize: '0.7rem', minWidth: '2.25rem' }}>
-                  {pct.toFixed(0)}%
-                </span>
-              </div>
+    <ul className="space-y-3.5">
+      {totals.map(([cat, value]) => (
+        <li key={cat} className="flex items-center gap-3">
+          <span className="h-9 w-9 flex-shrink-0 rounded-full flex items-center justify-center" style={{ background: 'var(--surface-2)', color: 'var(--muted-ink)' }}>
+            <CategoryGlyph category={cat} size={16} />
+          </span>
+          <div className="min-w-0 flex-1">
+            <div className="flex items-baseline justify-between gap-2">
+              <span className="text-sm font-medium truncate text-ink">{cat}</span>
+              <span className="num text-sm font-semibold text-ink">{formatCurrency(value)}</span>
             </div>
-            <div
-              className="h-1.5 bg-paper border overflow-hidden"
-              style={{ borderColor: 'color-mix(in oklab, var(--line) 60%, transparent)', borderRadius: 'var(--radius)' }}
-            >
-              <div
-                className="h-full"
-                style={{ width: pct + '%', background: 'var(--accent-color)', opacity: op, borderRadius: 'var(--radius)' }}
-              />
+            <div className="mt-1.5 h-1.5 rounded-full overflow-hidden" style={{ background: 'var(--surface-2)' }}>
+              <div className="h-full rounded-full" style={{ width: `${(value / max) * 100}%`, background: 'var(--accent-color)' }} />
             </div>
           </div>
-        );
-      })}
-    </div>
+          <span className="text-xs w-9 text-right" style={{ color: 'var(--faint)' }}>{total ? Math.round((value / total) * 100) : 0}%</span>
+        </li>
+      ))}
+    </ul>
   );
 }
 
 // ── Recent expense row ──────────────────────────────────────────────────────
-interface RecentRowProps { key?: React.Key; exp: Expense; onDelete?: (id: string) => void }
-function RecentRow({ exp, onDelete }: RecentRowProps) {
+function dayLabel(iso: string) {
+  const d = new Date(iso + 'T12:00:00');
+  const t = new Date(); t.setHours(12, 0, 0, 0);
+  const diff = Math.round((t.getTime() - d.getTime()) / 86_400_000);
+  if (diff === 0) return 'Today';
+  if (diff === 1) return 'Yesterday';
+  return d.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
+}
+
+function RecentRow({ exp, onDelete, fresh }: { key?: React.Key; exp: Expense; onDelete: (id: string) => void; fresh?: boolean }) {
   return (
-    <div
-      className="group flex items-center gap-3.5 hover:bg-paper transition-colors"
-      style={{ paddingTop: 'var(--row-pad)', paddingBottom: 'var(--row-pad)', borderRadius: 'var(--radius)' }}
-    >
-      <div
-        className="h-10 w-10 flex-shrink-0 border flex items-center justify-center text-xs font-bold text-muted-foreground"
-        style={{ borderColor: 'var(--line)', borderRadius: 'var(--radius)', background: 'var(--paper)' }}
-      >
-        {exp.category.substring(0, 2).toUpperCase()}
-      </div>
+    <li className={`group flex items-center gap-3.5 py-3 px-2 -mx-2 rounded-[12px] ${fresh ? 'flash' : ''}`}>
+      <span className="h-10 w-10 flex-shrink-0 rounded-full flex items-center justify-center" style={{ background: 'var(--surface-2)', color: 'var(--muted-ink)' }}>
+        <CategoryGlyph category={exp.category} size={17} />
+      </span>
       <div className="min-w-0 flex-1">
-        <p className="text-sm font-semibold text-ink truncate leading-tight">{exp.description}</p>
-        <p className="font-mono text-[0.72rem] text-muted-foreground mt-0.5">{exp.category}</p>
+        <p className="text-[0.95rem] font-medium truncate text-ink">{exp.description}</p>
+        <p className="text-[0.8rem]" style={{ color: 'var(--muted-ink)' }}>{exp.category} · {dayLabel(exp.date)}</p>
       </div>
-      <span className="num text-sm font-semibold text-ink flex-shrink-0">{formatCurrency(exp.amount)}</span>
-      {onDelete && (
-        <button
-          onClick={() => onDelete(exp.id)}
-          className="focus-ring opacity-0 group-hover:opacity-100 text-muted-foreground hover:text-destructive transition-all flex-shrink-0 -mr-1"
-          aria-label="Delete"
-        >
-          <svg xmlns="http://www.w3.org/2000/svg" width={16} height={16} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-            <path d="M3 6h18M8 6V4a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v2M19 6l-1 14a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1L5 6"/>
-          </svg>
-        </button>
-      )}
-    </div>
+      <span className="num font-semibold text-ink">{formatCurrency(exp.amount)}</span>
+      <button
+        onClick={() => onDelete(exp.id)}
+        className="h-8 w-8 rounded-full flex items-center justify-center md:opacity-0 md:group-hover:opacity-100 focus:opacity-100 transition-opacity hover:text-[var(--warn-color)]"
+        style={{ color: 'var(--faint)' }}
+        aria-label={`Delete ${exp.description}`}
+      >
+        <TrashIcon size={15} />
+      </button>
+    </li>
   );
 }
 
-// ── Placeholder for non-redesigned screens ──────────────────────────────────
-function Placeholder({ title }: { title: string }) {
-  return (
-    <div className="max-w-[920px] mx-auto">
-      <div className="bg-surface border p-10 sm:p-14 text-center" style={{ borderColor: 'var(--line)', borderRadius: 'var(--radius)' }}>
-        <p className="text-base font-bold text-ink">{title}</p>
-        <p className="text-sm text-muted-foreground mt-1.5 max-w-sm mx-auto">
-          This screen keeps the classic layout for now.
-        </p>
-      </div>
+const CardBox = ({ children, className = '' }: { children: React.ReactNode; className?: string }) => (
+  <section className={'card p-5 sm:p-6 ' + className}>{children}</section>
+);
+
+const CardTitleRow = ({ title, sub, right }: { title: string; sub?: string; right?: React.ReactNode }) => (
+  <div className="flex items-start justify-between gap-3 mb-4">
+    <div>
+      <h2 className="text-[1.15rem] font-bold text-ink">{title}</h2>
+      {sub && <p className="text-sm mt-0.5" style={{ color: 'var(--muted-ink)' }}>{sub}</p>}
     </div>
-  );
-}
+    {right}
+  </div>
+);
 
 // ── Main App ────────────────────────────────────────────────────────────────
 const App: React.FC = () => {
@@ -199,13 +168,24 @@ const App: React.FC = () => {
   const [fixedExpenses, setFixedExpenses] = useState<FixedExpense[]>([]);
   const [debts, setDebts] = useState<Debt[]>([]);
   const [savingsGoals, setSavingsGoals] = useState<SavingsGoal[]>([]);
-  const [isAddExpenseOpen, setIsAddExpenseOpen] = useState(false);
+  const [addOpen, setAddOpen] = useState(false);
+  const [addMode, setAddMode] = useState<QuickAddMode>('expense');
   const [isUpdatePasswordOpen, setIsUpdatePasswordOpen] = useState(false);
   const [currentPage, setCurrentPage] = useState<Page>('dashboard');
   const [globalError, setGlobalError] = useState<string | null>(null);
+  const [toast, setToast] = useState<ToastData | null>(null);
+  const [freshId, setFreshId] = useState<string | null>(null);
   // The month the dashboard is reporting on. Rolls over on its own so a session
   // left open across the 1st starts the new month from zero.
   const [activeMonth, setActiveMonth] = useState<string>(currentMonthKey);
+
+  const showToast = useCallback((message: string, onAction?: () => void, actionLabel?: string) => {
+    setToast({ id: Date.now(), message, onAction, actionLabel });
+  }, []);
+  const dismissToast = useCallback(() => setToast(null), []);
+
+  const openAdd = useCallback((mode: QuickAddMode = 'expense') => { setAddMode(mode); setAddOpen(true); }, []);
+  const closeAdd = useCallback(() => setAddOpen(false), []);
 
   useEffect(() => {
     const id = setInterval(() => {
@@ -216,6 +196,19 @@ const App: React.FC = () => {
     }, 60_000);
     return () => clearInterval(id);
   }, []);
+
+  // "N" opens the add sheet from anywhere, unless you're typing.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
+      const t = e.target as HTMLElement;
+      if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable)) return;
+      if (e.key === 'n' || e.key === 'N') { e.preventDefault(); openAdd('expense'); }
+      if (e.key === 'b' || e.key === 'B') { e.preventDefault(); openAdd('bill'); }
+    };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [openAdd]);
 
   const handleGlobalError = useCallback((error: any) => {
     console.error('Global Error:', error);
@@ -280,21 +273,67 @@ const App: React.FC = () => {
     }
   }, [user, fetchData]);
 
-  const addExpense = useCallback(async (expense: Omit<Expense, 'id'>) => {
-    if (!user) return;
+  const insertExpense = useCallback(async (expense: Omit<Expense, 'id'>): Promise<Expense | null> => {
+    if (!user) return null;
     try {
       const { data, error } = await supabase.from('expenses').insert([{ ...expense, user_id: user.id }]).select();
       if (error) throw error;
-      if (data) setExpenses(prev => [...prev, { ...data[0], id: data[0].id.toString() }]);
-    } catch (error) { handleGlobalError(error); }
+      if (!data) return null;
+      const created = { ...data[0], id: data[0].id.toString() } as Expense;
+      setExpenses(prev => [...prev, created]);
+      return created;
+    } catch (error) { handleGlobalError(error); return null; }
   }, [user, handleGlobalError]);
 
+  const deleteRow = useCallback(async (id: string) => {
+    const { error } = await supabase.from('expenses').delete().match({ id });
+    if (error) throw error;
+    setExpenses(prev => prev.filter(e => e.id !== id));
+  }, []);
+
+  const addExpense = useCallback(async (expense: Omit<Expense, 'id'>) => {
+    const created = await insertExpense(expense);
+    if (!created) return false;
+    setFreshId(created.id);
+    showToast(`Added ${formatCurrency(created.amount)} · ${created.category}`, () => {
+      deleteRow(created.id).catch(handleGlobalError);
+    });
+    return true;
+  }, [insertExpense, deleteRow, showToast, handleGlobalError]);
+
   const deleteExpense = useCallback(async (id: string) => {
+    const victim = expenses.find(e => e.id === id);
     try {
-      const { error } = await supabase.from('expenses').delete().match({ id });
-      if (error) throw error;
-      setExpenses(prev => prev.filter(e => e.id !== id));
+      await deleteRow(id);
+      if (victim) {
+        const { id: _drop, user_id: _u, ...rest } = victim;
+        showToast(`Deleted ${victim.description}`, () => { insertExpense(rest); });
+      }
     } catch (error) { handleGlobalError(error); }
+  }, [expenses, deleteRow, insertExpense, showToast, handleGlobalError]);
+
+  const addFixedExpense = useCallback(async (task: string, amount: number, paid: boolean) => {
+    if (!user) return false;
+    try {
+      const { data, error } = await supabase
+        .from('fixed_expenses')
+        .insert({ task, amount, user_id: user.id, is_completed: paid })
+        .select()
+        .single();
+      if (error) throw error;
+      if (data) setFixedExpenses(prev => [...prev, { ...data, id: data.id.toString() }]);
+      showToast(`Added bill · ${task}`);
+      return true;
+    } catch (error) { handleGlobalError(error); return false; }
+  }, [user, showToast, handleGlobalError]);
+
+  const toggleBill = useCallback(async (bill: FixedExpense) => {
+    setFixedExpenses(prev => prev.map(b => b.id === bill.id ? { ...b, is_completed: !b.is_completed } : b));
+    const { error } = await supabase.from('fixed_expenses').update({ is_completed: !bill.is_completed }).match({ id: bill.id });
+    if (error) {
+      setFixedExpenses(prev => prev.map(b => b.id === bill.id ? { ...b, is_completed: bill.is_completed } : b));
+      handleGlobalError(error);
+    }
   }, [handleGlobalError]);
 
   const updateSalary = useCallback(async (newSalary: number) => {
@@ -306,8 +345,9 @@ const App: React.FC = () => {
         if (iErr) throw iErr;
       } else if (uErr) throw uErr;
       setSalaryState(newSalary);
+      showToast('Salary updated');
     } catch (error) { handleGlobalError(error); }
-  }, [user, handleGlobalError]);
+  }, [user, showToast, handleGlobalError]);
 
   const addCategory = useCallback(async (category: Category) => {
     if (!user || categories.includes(category)) return;
@@ -332,18 +372,19 @@ const App: React.FC = () => {
   // stay readable under History.
   const monthExpenses = useMemo(() => expenses.filter(e => e.date.startsWith(activeMonth)), [expenses, activeMonth]);
   const totalExpenses = useMemo(() => monthExpenses.reduce((s, e) => s + e.amount, 0), [monthExpenses]);
-  const remainingBalance = useMemo(() => salary - totalExpenses, [salary, totalExpenses]);
-  const recentExpenses = useMemo(() => [...monthExpenses].sort((a, b) => b.date.localeCompare(a.date) || b.id.localeCompare(a.id)).slice(0, 5), [monthExpenses]);
+  const billsTotal = useMemo(() => fixedExpenses.reduce((s, b) => s + (b.amount || 0), 0), [fixedExpenses]);
+  const recentExpenses = useMemo(() => [...monthExpenses].sort((a, b) => b.date.localeCompare(a.date) || Number(b.id) - Number(a.id)).slice(0, 6), [monthExpenses]);
   const monthLabel = useMemo(() => formatMonthLabel(activeMonth, false), [activeMonth]);
   const resetsOn = useMemo(() => nextMonthStartLabel(activeMonth), [activeMonth]);
+  const daysLeft = useMemo(() => {
+    const now = new Date();
+    return new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate() - now.getDate() + 1;
+  }, [activeMonth]);
 
   if (loading) {
     return (
       <div className="min-h-screen bg-paper flex items-center justify-center">
-        <div className="flex flex-col items-center gap-3">
-          <div className="h-8 w-8 animate-spin rounded-full border-4 border-t-transparent" style={{ borderColor: 'var(--line)', borderTopColor: 'var(--accent-color)' }} />
-          <p className="text-sm text-muted-foreground">Loading…</p>
-        </div>
+        <div className="h-8 w-8 animate-spin rounded-full border-[3px]" style={{ borderColor: 'var(--line)', borderTopColor: 'var(--accent-color)' }} aria-label="Loading" />
       </div>
     );
   }
@@ -356,175 +397,180 @@ const App: React.FC = () => {
     );
   }
 
-  const Card = ({ children, className = '' }: { children: React.ReactNode; className?: string }) => (
-    <div className={'bg-surface border ' + className} style={{ borderColor: 'var(--line)', borderRadius: 'var(--radius)' }}>
-      {children}
-    </div>
-  );
+  const pageAction: Partial<Record<Page, { label: string; onClick: () => void }>> = {
+    expenses:      { label: 'Add expense', onClick: () => openAdd('expense') },
+    fixedExpenses: { label: 'Add bill',    onClick: () => openAdd('bill') },
+  };
+  const subtitles: Partial<Record<Page, string>> = {
+    dashboard:     `${formatMonthLabel(activeMonth)} · resets ${resetsOn}`,
+    fixedExpenses: 'Rent, subscriptions and anything else that repeats every month',
+    history:       'Every month you have logged, newest first',
+  };
+  const unpaid = fixedExpenses.filter(b => !b.is_completed);
 
   return (
     <ThemeProvider defaultTheme="light" storageKey="salary-tracker-theme">
       <div className="flex min-h-screen bg-paper">
-        <Sidebar currentPage={currentPage} setCurrentPage={setCurrentPage} />
+        <Sidebar currentPage={currentPage} setCurrentPage={setCurrentPage} onAdd={() => openAdd('expense')} email={user?.email} />
 
         <div className="flex-1 flex flex-col min-w-0">
           <Header
             currentPage={currentPage}
             setCurrentPage={setCurrentPage}
-            onAdd={() => setIsAddExpenseOpen(true)}
-            user={user}
-            salary={salary}
-            setSalary={updateSalary}
+            action={pageAction[currentPage]}
+            subtitle={subtitles[currentPage]}
+            email={user?.email}
           />
 
           {globalError && (
-            <div className="px-4 py-3 text-center text-sm font-medium border-b" style={{ background: 'var(--warn-soft)', color: 'var(--warn-color)', borderColor: 'color-mix(in oklab, var(--warn-color) 20%, transparent)' }}>
-              <p>{globalError}</p>
+            <div className="mx-5 md:mx-10 mb-2 px-4 py-3 rounded-[12px] text-sm font-medium" role="alert" style={{ background: 'var(--warn-soft)', color: 'var(--warn-color)' }}>
+              {globalError}
             </div>
           )}
 
-          <main className="flex-1 px-5 md:px-9 py-5 md:py-7 pb-24 md:pb-10 overflow-y-auto">
-            {/* ── Dashboard ──────────────────────────────────────────────── */}
+          <main className="flex-1 px-4 sm:px-5 md:px-10 pt-2 pb-28 md:pb-12 w-full max-w-[1240px] mx-auto">
             {currentPage === 'dashboard' && (
-              <div className="space-y-3 max-w-[1180px] mx-auto">
+              <div className="space-y-4 md:space-y-5">
                 <SummaryCards
                   salary={salary}
                   setSalary={updateSalary}
-                  totalExpenses={totalExpenses}
-                  remainingBalance={remainingBalance}
+                  billsTotal={billsTotal}
+                  spent={totalExpenses}
                   monthLabel={monthLabel}
                   resetsOn={resetsOn}
-                  onViewHistory={() => setCurrentPage('history')}
+                  daysLeft={daysLeft}
+                  onAdd={() => openAdd('expense')}
                 />
 
-                {/* Trend + Budget meter */}
-                <div className="grid grid-cols-1 lg:grid-cols-3 gap-3">
-                  <Card className="lg:col-span-2 p-5 sm:p-6">
-                    <div className="flex items-start justify-between mb-5">
-                      <div>
-                        <p className="eyebrow">Spending trend</p>
-                        <p className="text-base font-bold mt-1 text-ink">Cumulative this month</p>
-                      </div>
-                      <div className="text-right">
-                        <p className="num text-lg font-bold leading-none text-ink">{formatCurrency(totalExpenses)}</p>
-                        <p className="font-mono text-[0.7rem] text-muted-foreground mt-1">of {formatCurrency(salary)}</p>
-                      </div>
-                    </div>
-                    <TrendChart expenses={monthExpenses} salary={salary} />
-                  </Card>
-
-                  <Card className="p-5 sm:p-6">
-                    {(() => {
-                      const pct = salary > 0 ? (totalExpenses / salary) * 100 : 0;
-                      const over = pct >= 90;
-                      const near = pct >= 75;
-                      const tone = over ? 'var(--warn-color)' : 'var(--accent-color)';
-                      return (
-                        <div className="space-y-3">
-                          <div className="flex items-end justify-between">
-                            <div>
-                              <p className="eyebrow">Spent this month</p>
-                              <p className="num text-2xl font-bold mt-1 text-ink">
-                                {formatCurrency(totalExpenses)}
-                                <span className="text-sm font-medium text-muted-foreground"> / {formatCurrency(salary)}</span>
-                              </p>
-                            </div>
-                            <span className="num text-2xl font-bold" style={{ color: tone }}>{pct.toFixed(0)}%</span>
-                          </div>
-                          <div className="relative h-2.5 bg-paper border overflow-hidden" style={{ borderColor: 'var(--line)', borderRadius: 'var(--radius)' }}>
-                            <div className="h-full" style={{ width: Math.min(pct, 100) + '%', background: tone, borderRadius: 'var(--radius)' }} />
-                          </div>
-                          <div className="flex items-center justify-between">
-                            <span className="font-mono text-[0.7rem] text-muted-foreground">
-                              {over ? 'Over pace — ease up' : near ? 'Approaching limit' : 'Comfortable pace'}
-                            </span>
-                            <span className="font-mono text-[0.7rem] text-muted-foreground">
-                              {formatCurrency(Math.max(salary - totalExpenses, 0))} left
-                            </span>
-                          </div>
-                        </div>
-                      );
-                    })()}
-                  </Card>
-                </div>
-
-                {/* Category breakdown + Recent expenses */}
-                <div className="grid grid-cols-1 lg:grid-cols-3 gap-3">
-                  <Card className="p-5 sm:p-6">
-                    <div className="flex items-center justify-between mb-5">
-                      <div>
-                        <p className="eyebrow">Where it went</p>
-                        <p className="text-base font-bold mt-1 text-ink">By category · {monthLabel}</p>
-                      </div>
-                    </div>
-                    <CategoryBreakdown expenses={monthExpenses} />
-                  </Card>
-
-                  <Card className="lg:col-span-2 p-5 sm:p-6">
-                    <div className="flex items-center justify-between mb-2">
-                      <div>
-                        <p className="eyebrow">Latest activity</p>
-                        <p className="text-base font-bold mt-1 text-ink">Recent expenses</p>
-                      </div>
-                      <button
-                        onClick={() => setIsAddExpenseOpen(true)}
-                        className="focus-ring inline-flex items-center gap-1.5 text-sm font-semibold transition-colors hover:opacity-70"
-                        style={{ color: 'var(--accent-color)' }}
-                      >
-                        <svg xmlns="http://www.w3.org/2000/svg" width={15} height={15} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
-                          <path d="M12 5v14M5 12h14"/>
-                        </svg>
-                        Add
-                      </button>
-                    </div>
+                <div className="grid grid-cols-1 xl:grid-cols-3 gap-4 md:gap-5">
+                  <CardBox className="xl:col-span-2">
+                    <CardTitleRow
+                      title="Recent expenses"
+                      sub={recentExpenses.length ? `${monthExpenses.length} logged in ${monthLabel}` : undefined}
+                      right={recentExpenses.length > 0 && (
+                        <button onClick={() => setCurrentPage('expenses')} className="text-sm font-semibold" style={{ color: 'var(--accent-color)' }}>See all</button>
+                      )}
+                    />
                     {recentExpenses.length === 0 ? (
-                      <div className="py-12 text-center text-sm text-muted-foreground">
-                        Nothing logged in {monthLabel} yet
+                      <div className="py-10 flex flex-col items-center text-center">
+                        <p className="text-ink font-medium">Nothing logged in {monthLabel} yet</p>
+                        <p className="text-sm mt-1 mb-4" style={{ color: 'var(--muted-ink)' }}>Log your first expense — it takes two taps.</p>
+                        <button onClick={() => openAdd('expense')} className="inline-flex items-center gap-2 h-10 px-4 rounded-full text-sm font-semibold" style={{ background: 'var(--accent-color)', color: 'var(--accent-ink)' }}>
+                          <PlusIcon size={16} /> Add expense
+                        </button>
                       </div>
                     ) : (
-                      <div className="divide-y" style={{ borderColor: 'color-mix(in oklab, var(--line) 70%, transparent)' }}>
-                        {recentExpenses.map(e => <RecentRow key={e.id} exp={e} onDelete={deleteExpense} />)}
-                      </div>
+                      <ul>
+                        {recentExpenses.map(e => <RecentRow key={e.id} exp={e} onDelete={deleteExpense} fresh={e.id === freshId} />)}
+                      </ul>
                     )}
-                  </Card>
+                  </CardBox>
+
+                  <CardBox>
+                    <CardTitleRow
+                      title="Bills this month"
+                      sub={fixedExpenses.length ? (unpaid.length ? `${unpaid.length} still to pay` : 'All paid') : undefined}
+                      right={
+                        <button onClick={() => openAdd('bill')} className="h-8 w-8 rounded-full border flex items-center justify-center" style={{ borderColor: 'var(--line)', color: 'var(--muted-ink)' }} aria-label="Add bill">
+                          <PlusIcon size={15} />
+                        </button>
+                      }
+                    />
+                    {fixedExpenses.length === 0 ? (
+                      <p className="text-sm py-4" style={{ color: 'var(--muted-ink)' }}>
+                        Add rent, phone or subscriptions once — they're set aside every month.
+                      </p>
+                    ) : (
+                      <ul className="space-y-1">
+                        {[...fixedExpenses].sort((a, b) => Number(a.is_completed) - Number(b.is_completed)).slice(0, 6).map(b => (
+                          <li key={b.id}>
+                            <button onClick={() => toggleBill(b)} className="w-full flex items-center gap-3 py-2 text-left" aria-pressed={b.is_completed}>
+                              <span
+                                className="h-6 w-6 rounded-full border-2 flex items-center justify-center flex-shrink-0 transition-colors"
+                                style={{ borderColor: b.is_completed ? 'var(--accent-color)' : 'var(--line)', background: b.is_completed ? 'var(--accent-color)' : 'transparent', color: 'var(--accent-ink)' }}
+                              >
+                                {b.is_completed && <CheckIcon size={13} />}
+                              </span>
+                              <span className={`flex-1 text-[0.95rem] truncate ${b.is_completed ? 'line-through' : ''}`} style={{ color: b.is_completed ? 'var(--faint)' : 'var(--ink)' }}>{b.task}</span>
+                              <span className="num text-sm font-semibold" style={{ color: b.is_completed ? 'var(--faint)' : 'var(--ink)' }}>{formatCurrency(b.amount)}</span>
+                            </button>
+                          </li>
+                        ))}
+                        {fixedExpenses.length > 6 && (
+                          <li><button onClick={() => setCurrentPage('fixedExpenses')} className="text-sm font-semibold pt-2" style={{ color: 'var(--accent-color)' }}>All {fixedExpenses.length} bills</button></li>
+                        )}
+                      </ul>
+                    )}
+                  </CardBox>
                 </div>
+
+                <div className="grid grid-cols-1 xl:grid-cols-3 gap-4 md:gap-5">
+                  <CardBox className="xl:col-span-2">
+                    <CardTitleRow
+                      title="Spending pace"
+                      sub={`Running total for ${monthLabel} against an even pace`}
+                      right={<p className="num text-xl font-bold text-ink">{formatCurrency(totalExpenses)}</p>}
+                    />
+                    <TrendChart expenses={monthExpenses} budget={Math.max(salary - billsTotal, 0)} />
+                  </CardBox>
+
+                  <CardBox>
+                    <CardTitleRow title="Where it went" sub={`Top categories in ${monthLabel}`} />
+                    <CategoryBreakdown expenses={monthExpenses} />
+                  </CardBox>
+                </div>
+
+                <CardBox>
+                  <BudgetSplit
+                    salary={salary}
+                    fixedExpenses={fixedExpenses}
+                    monthExpenses={monthExpenses}
+                    monthLabel={monthLabel}
+                    compact
+                  />
+                </CardBox>
               </div>
             )}
 
-            {/* ── Expenses ───────────────────────────────────────────────── */}
             {currentPage === 'expenses' && (
               <ExpenseDashboard expenses={expenses} deleteExpense={deleteExpense} categories={categories} />
             )}
-
-            {/* ── Other screens ──────────────────────────────────────────── */}
-            {currentPage === 'fixedExpenses' && <FixedExpenses initialFixedExpenses={fixedExpenses} user={user} />}
+            {currentPage === 'fixedExpenses' && <FixedExpenses fixedExpenses={fixedExpenses} setFixedExpenses={setFixedExpenses} user={user} />}
             {currentPage === 'debts' && <DebtManager initialDebts={debts} user={user} />}
             {currentPage === 'savings' && <SavingsGoals initialGoals={savingsGoals} user={user} monthlyIncome={salary} />}
-            {currentPage === 'budgets' && <BudgetManager expenses={expenses} user={user} salary={salary} />}
+            {currentPage === 'budgets' && (
+              <BudgetManager
+                expenses={expenses}
+                user={user}
+                salary={salary}
+                fixedExpenses={fixedExpenses}
+                monthExpenses={monthExpenses}
+                monthLabel={monthLabel}
+              />
+            )}
             {currentPage === 'reports' && <MonthlyReport expenses={expenses} salary={salary} />}
             {currentPage === 'history' && <History expenses={expenses} salary={salary} />}
           </main>
         </div>
 
-        <MobileNav
-          currentPage={currentPage}
-          setCurrentPage={setCurrentPage}
-          onAdd={() => setIsAddExpenseOpen(true)}
-        />
+        <MobileNav currentPage={currentPage} setCurrentPage={setCurrentPage} onAdd={() => openAdd(currentPage === 'fixedExpenses' ? 'bill' : 'expense')} />
 
-        <AddExpense
-          isOpen={isAddExpenseOpen}
-          onClose={() => setIsAddExpenseOpen(false)}
-          addExpense={addExpense}
+        <QuickAdd
+          isOpen={addOpen}
+          mode={addMode}
+          setMode={setAddMode}
+          onClose={closeAdd}
+          expenses={expenses}
           categories={categories}
+          addExpense={addExpense}
+          addFixedExpense={addFixedExpense}
           addCategory={addCategory}
           deleteCategory={deleteCategory}
         />
 
-        <UpdatePassword
-          isOpen={isUpdatePasswordOpen}
-          onClose={() => setIsUpdatePasswordOpen(false)}
-        />
+        <Toast toast={toast} onDismiss={dismissToast} />
+
+        <UpdatePassword isOpen={isUpdatePasswordOpen} onClose={() => setIsUpdatePasswordOpen(false)} />
       </div>
     </ThemeProvider>
   );
